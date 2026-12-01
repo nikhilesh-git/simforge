@@ -1,0 +1,53 @@
+name: ci-cd
+on:
+  push: {branches: [main]}
+  pull_request:
+
+permissions:
+  id-token: write   # OIDC to AWS, no long-lived keys
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh
+      - name: Validate Kubernetes manifests
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -ignore-filename-pattern kustomization.yaml -summary k8s/
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform fmt + validate
+        working-directory: infra/terraform
+        run: terraform fmt -check && terraform init -backend=false && terraform validate
+
+  build-and-deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_AWS_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build & push image
+        run: |
+          IMAGE="${{ steps.ecr.outputs.registry }}/simforge-api:${GITHUB_SHA}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Deploy to ECS (auto-rollback on failure)
+        env: {CLUSTER: simforge, SERVICE: simforge-api}
+        run: bash scripts/deploy.sh

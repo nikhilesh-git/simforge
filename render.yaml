@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: simforge-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: MEMORY_STORE
+        value: "true"
+      - key: LOCAL_MODE
+        value: "true"

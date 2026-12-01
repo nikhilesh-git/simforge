@@ -1,0 +1,29 @@
+# Local dev: API + LocalStack (fake AWS: S3 + DynamoDB). No AWS account needed.
+services:
+  localstack:
+    image: localstack/localstack:3.8
+    ports: ["4566:4566"]
+    environment:
+      SERVICES: s3,dynamodb
+      AWS_DEFAULT_REGION: ap-south-1
+    volumes:
+      - ./scripts/localstack_init.sh:/etc/localstack/init/ready.d/init.sh
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket simforge-results && awslocal dynamodb describe-table --table-name simforge-jobs"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  api:
+    build: .
+    ports: ["${API_PORT:-8000}:8000"]
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: ap-south-1
+      JOBS_TABLE: simforge-jobs
+      RESULTS_BUCKET: simforge-results
+      LOCAL_MODE: "true"

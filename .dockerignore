@@ -1,0 +1,6 @@
+.git
+tests
+infra
+k8s
+__pycache__
+*.pyc

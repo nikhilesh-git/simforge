@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: simforge-config
+data:
+  JOBS_TABLE: simforge-jobs
+  RESULTS_BUCKET: simforge-results
+  AWS_DEFAULT_REGION: ap-south-1
+  # Minikube + docker-compose LocalStack (see README):
+  # AWS_ENDPOINT_URL: http://host.minikube.internal:4566
+  # LOCAL_MODE: "true"
